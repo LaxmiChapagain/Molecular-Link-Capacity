@@ -1,0 +1,101 @@
+# =============================================================================
+# config_lab_tube.yaml - laboratory tube flow, distances from cm to m
+#
+# Same question as config.yaml, but for a short laboratory channel like the
+# water-based testbeds of RQ1. A river is NOT valid at cm-m distances: with
+# river dispersion (D ~ 20 m^2/s) the Peclet number is below 1 under ~40 m,
+# and the chemical is not mixed over the river cross-section within a few metres.
+#
+# Run:  .venv/bin/python run_capacity.py config_lab_tube.yaml
+# Units: g (grams), m (metres), s (seconds), g/m^3 (= mg/L), V (volts)
+# =============================================================================
+
+title: "Laboratory tube flow (cm to m)"
+
+# --- Channel: a water tube ------------------------------------------------------
+river:
+  flow_speed_m_per_s: 0.33      # u: fitted in a salt water-tube testbed          [20]
+  dispersion_m2_per_s: 0.025    # D: fitted in the same testbed                   [20]
+  cross_section_m2: 7.85e-5     # A: tube of 1 cm inner diameter                  ASSUMED
+  # Model valid (Pe >= 1) from D/u = 0.076 m (7.6 cm).
+
+# --- Distances Tx -> relay ------------------------------------------------------
+distance_unit: m                # cm, m, or km (m, so both figures share one x-axis)
+distances: [0.1, 0.25, 0.5, 1, 2, 5, 10]   # 10 cm to 10 m
+
+# --- Maximum reach --------------------------------------------------------------
+target_ber: 0.001
+reach_search_max: 10            # 10 m
+
+# --- Capacity unit --------------------------------------------------------------
+capacity_per: second            # second, minute, hour, or day
+
+# --- Plot -----------------------------------------------------------------------
+ber_plot_floor: 1.0e-10         # BER below this value is drawn at this value (a log axis cannot show 0)
+# Axis ranges. Use the SAME values in config.yaml and config_lab_tube.yaml,
+# so that the two figures can be compared directly.
+x_range: [0.05, 100000]         # Tx-relay separation, in distance_unit (here: m)
+ber_range: [1.0e-11, 1]         # bit error rate (log axis)
+capacity_range: [0, 1.2]        # molecular link capacity, in bit per capacity_per
+capacity_log_scale: false       # true = log axis for capacity (then capacity_range must start above 0)
+
+# --- Modulation ---------------------------------------------------------------
+bit_interval_factor: 1.0        # Tb = factor x pulse width (FWHM)
+
+# --- Relay ----------------------------------------------------------------------
+# Tx -> relay -> Rx with the SAME chemical on every hop. The relays are equally
+# spaced, each decides every bit and re-releases the same mass (decode-and-forward).
+# The Tx pulse that continues past a relay is NOT counted at the Rx (optimistic).
+# Output: results/<config name>/results_relay.csv and capacity_vs_distance_relay.png
+relay:
+  enabled: false
+  number_of_relays: 1           # 1 = one relay in the middle
+
+# --- Simulation ---------------------------------------------------------------
+number_of_bits: 2000
+random_seed: 1
+
+# --- Chemicals ----------------------------------------------------------------
+chemicals:
+
+  - name: Salt (conductivity sensor)
+    release_mass_g: 1.0e-4        # Q = 0.1 mg, same Q for all chemicals   ASSUMED
+    loss_rate_per_s: 0.0          # lambda                            ASSUMED
+    sensor_gain_V_per_g_m3: 4.8e-5  # g = 0.048 V per g/L             [19]
+    sensor_noise_std_V: 1.0e-3    # sigma_w                           [19]
+    source: "Sensor values from a microfluidic salinity testbed [19]; channel values from [20]."
+
+  - name: Rhodamine WT (fluorometer)
+    release_mass_g: 1.0e-4        # Q = 0.1 mg, same Q for all chemicals   ASSUMED
+    loss_rate_per_s: 0.0          # lambda                            ASSUMED
+    sensor_gain_V_per_g_m3: 1.0   # output in concentration units     ASSUMED
+    sensor_noise_std_V: 4.3e-6    # = detection limit / 3             [18] + ASSUMED
+    source: "Detection limit from [18]; noise = detection limit / 3 is assumed."
+
+  - name: Acid (HCl, pH probe)
+    release_mass_g: 1.0e-4        # Q = 0.1 mg, same Q for all chemicals   ASSUMED
+    loss_rate_per_s: 0.0          # lambda (neutralisation by the buffer is in the gain)  ASSUMED
+    sensor_gain_V_per_g_m3: 3.2e-3  # g, derived below                                    ASSUMED
+    sensor_noise_std_V: 5.9e-4    # sigma_w = 0.01 pH meter resolution x 59 mV/pH          ASSUMED
+    # Derivation of g:
+    #   pH probe output: 59 mV per pH unit (Nernst slope at 25 C); probe linear in pH [11]
+    #   the water buffers the acid: dpH = (added acid) / beta,
+    #   beta = 0.5 mmol/L per pH (typical fresh water)                       ASSUMED
+    #   1 g/m^3 HCl = 0.0274 mmol/L  ->  dpH = 0.055  ->  g = 0.059 V x 0.055 = 3.2e-3 V per g/m^3
+    #   Valid only for small pH changes (peak dpH below about 0.5); background pH 7-8.5 [11]
+    source: "Probe linear in pH and background pH 7-8.5 from [11]; Nernst slope, buffer capacity, and meter resolution are typical values (ASSUMED)."
+
+  - name: Ink (spectral sensor)
+    release_mass_g: 1.0e-4        # Q = 0.1 mg, same Q for all chemicals   ASSUMED
+    loss_rate_per_s: 0.0          # lambda: decay not reported                             ASSUMED
+    sensor_gain_V_per_g_m3: 0.38  # g in relative intensity per g/m^3, derived below       ASSUMED
+    sensor_noise_std_V: 1.0e-3    # sigma_w = 0.1 % of the light intensity                 ASSUMED
+    # Derivation of g:
+    #   Beer-Lambert law, as used in [21]: absorbance A = a x l x c
+    #   a = 0.164 L/(mg cm): blue food dye Brilliant Blue FCF
+    #       (molar absorptivity about 1.3e5 L/(mol cm), 793 g/mol) as a typical ink dye   ASSUMED
+    #   l = 1 cm optical path                                                  ASSUMED
+    #   small A: drop in relative light intensity = 2.303 x A
+    #   -> g = 2.303 x 0.164 x 1 = 0.38 per g/m^3 (output in relative intensity, not volts)
+    #   Valid only while the peak absorbance is below about 0.5
+    source: "Beer-Lambert detection from [21]; dye absorptivity, path length, and noise are ASSUMED."
